@@ -61,6 +61,10 @@ pub fn run_with_args(args: Args) {
             });
 
             if args.index {
+                if args.nodes_to_index.len() == 0 {
+                    eprintln!("Provided index directive without directories");
+                    exit();
+                }
                 index_and_save_all(&mut conn, &args.nodes_to_index).unwrap_or_else(|e| {
                     eprintln!("Failed to index fs: {e}");
                     exit();
