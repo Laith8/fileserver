@@ -1,0 +1,10 @@
+[package]
+name = "file_server"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+argh = "0.1.19"
+argp = "0.4.1"
+chrono = "0.4.46"
+rusqlite = { version = "0.38", features = ["bundled"] }
