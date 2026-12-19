@@ -8,8 +8,22 @@ use crate::scanner::{Node, NodeType, PendingSymlink};
 
 use rusqlite::{Connection, Error as SQLError, Result, params, types::Type};
 
+const SCHEMA_VERSION: i64 = 1;
+
 pub fn init_db(conn: &mut Connection) -> Result<()> {
     let transaction = conn.transaction()?;
+
+    let version: i64 = transaction.query_row(
+        "PRAGMA user_version",
+        [],
+        |row| row.get(0),
+    )?;
+
+    if version != SCHEMA_VERSION {
+        transaction.execute_batch(
+            "DROP TABLE IF EXISTS nodes;",
+        )?;
+    }
 
     transaction.execute_batch(
         "
@@ -43,6 +57,10 @@ pub fn init_db(conn: &mut Connection) -> Result<()> {
         CREATE INDEX IF NOT EXISTS idx_nodes_symlink_target
             ON nodes(symlink_target);
         ",
+    )?;
+
+    transaction.execute_batch(
+        "PRAGMA user_version = 1;",
     )?;
 
     transaction.commit()?;
