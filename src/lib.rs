@@ -5,13 +5,10 @@ use std::{
 
 use rusqlite::Connection;
 
-use crate::db::{bulk_insert, init_db};
-
 use argp::FromArgs;
 
-pub mod db;
-
-pub mod scanner;
+mod db;
+mod scanner;
 
 fn exit() -> ! {
     std::process::exit(1);
@@ -55,7 +52,7 @@ pub fn run_with_args(args: Args) {
                 exit();
             });
 
-            init_db(&mut conn).unwrap_or_else(|e| {
+            db::init_db(&mut conn).unwrap_or_else(|e| {
                 eprintln!("Failed to initialize database: {e}");
                 exit();
             });
@@ -78,11 +75,13 @@ fn index_and_save_all(
     mut conn: &mut Connection,
     nodes: &[impl AsRef<Path>],
 ) -> Result<(), Box<dyn Error>> {
-    let mut node_list = Vec::new();
-    let mut temp_symlinks = Vec::new();
+    let mut nodes_to_insert = Vec::new();
+
     for node in nodes {
-        scanner::walk_tree(node, &mut node_list, &mut temp_symlinks)?;
+        scanner::walk_tree(node, &mut nodes_to_insert)?;
     }
-    bulk_insert(&mut conn, node_list, temp_symlinks)?;
+
+    db::bulk_insert(&mut conn, nodes_to_insert)?;
+
     Ok(())
 }

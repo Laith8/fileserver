@@ -37,22 +37,16 @@ impl TryFrom<i64> for NodeType {
 
 #[derive(Debug, Clone)]
 pub struct Node {
-    pub id: Option<i64>,
     pub path: PathBuf,
+    pub path_searchable: String,
     pub modified_at: i64,
     pub size: u64,
     pub inode: u64,
     pub node_type: NodeType,
-    pub symlink_target: Option<i64>,
+    pub symlink_target: Option<PathBuf>,
 }
 
-pub type PendingSymlink = (PathBuf, PathBuf);
-
-pub fn walk_tree(
-    directory: &impl AsRef<Path>,
-    nodes: &mut Vec<Node>,
-    symlinks: &mut Vec<PendingSymlink>,
-) -> io::Result<()> {
+pub fn walk_tree(directory: &impl AsRef<Path>, nodes: &mut Vec<Node>) -> io::Result<()> {
     let path = directory.as_ref().to_path_buf();
 
     let metadata = match fs::symlink_metadata(&path) {
@@ -65,7 +59,10 @@ pub fn walk_tree(
 
     let file_type = metadata.file_type();
 
+    let mut symlink_target = None;
+
     let node_type = if file_type.is_symlink() {
+        symlink_target = fs::read_link(&path).ok();
         NodeType::Symlink
     } else if file_type.is_dir() {
         NodeType::Directory
@@ -83,26 +80,14 @@ pub fn walk_tree(
         NodeType::Other
     };
 
-    if node_type == NodeType::Symlink {
-        if let Ok(target) = fs::read_link(&path) {
-            let target = if target.is_absolute() {
-                target
-            } else {
-                path.parent().unwrap_or(Path::new("")).join(target)
-            };
-
-            symlinks.push((path.clone(), target));
-        }
-    }
-
     nodes.push(Node {
-        id: None,
         path: path.clone(),
+        path_searchable: path.as_os_str().to_string_lossy().to_string(),
         modified_at: metadata.mtime(),
         size: metadata.size(),
         inode: metadata.ino(),
         node_type,
-        symlink_target: None,
+        symlink_target: symlink_target,
     });
 
     // Only traverse actual directories.
@@ -121,7 +106,7 @@ pub fn walk_tree(
             }
         };
 
-        if let Err(e) = walk_tree(&entry.path(), nodes, symlinks) {
+        if let Err(e) = walk_tree(&entry.path(), nodes) {
             eprintln!("Failed to scan {}: {e}", entry.path().display());
         }
     }
