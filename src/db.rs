@@ -114,6 +114,67 @@ pub fn get_all_nodes(conn: &Connection) -> Result<Vec<Node>> {
     Ok(nodes)
 }
 
+pub fn get_nodes_where(conn: &Connection, where_clause: String) -> Result<Vec<Node>> {
+
+    println!("{where_clause}");
+
+    let mut query = String::from("
+        SELECT
+            path,
+            path_searchable,
+            modified_at,
+            size,
+            inode,
+            node_type,
+            symlink_target
+        FROM nodes WHERE 
+        ");
+
+    query.push_str(&where_clause);
+
+    let mut stmt = conn.prepare(
+        &query,
+    )?;
+
+    let nodes = stmt
+        .query_map([], |row| {
+            let path: Vec<u8> = row.get(0)?;
+
+            let node_type_value: i64 = row.get(5)?;
+
+            let node_type = NodeType::try_from(node_type_value).map_err(|_| {
+                SQLError::FromSqlConversionFailure(
+                    5,
+                    Type::Integer,
+                    format!("Unknown node type: {node_type_value}").into(),
+                )
+            })?;
+
+            let size: i64 = row.get(3)?;
+            let inode: i64 = row.get(4)?;
+
+            Ok(Node {
+                path: PathBuf::from(OsString::from_vec(path)),
+                path_searchable: row.get(1)?,
+                modified_at: row.get(2)?,
+                size: u64::try_from(size).map_err(|e| {
+                    SQLError::FromSqlConversionFailure(3, Type::Integer, Box::new(e))
+                })?,
+                inode: u64::try_from(inode).map_err(|e| {
+                    SQLError::FromSqlConversionFailure(4, Type::Integer, Box::new(e))
+                })?,
+                node_type,
+                symlink_target: match row.get(6)? {
+                    None => None,
+                    Some(path) => Some(PathBuf::from(OsString::from_vec(path))),
+                },
+            })
+        })?
+        .collect::<Result<Vec<Node>>>()?;
+
+    Ok(nodes)
+}
+
 pub fn bulk_insert(conn: &mut Connection, nodes: Vec<Node>) -> Result<()> {
     let transaction = conn.transaction()?;
 
@@ -177,5 +238,10 @@ pub fn bulk_insert(conn: &mut Connection, nodes: Vec<Node>) -> Result<()> {
 
     transaction.commit()?;
 
+    Ok(())
+}
+
+pub fn execute_sql(sql: String, conn: &Connection) -> Result<()> {
+    conn.execute(&sql, [])?;
     Ok(())
 }

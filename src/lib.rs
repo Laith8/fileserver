@@ -9,6 +9,7 @@ use argp::FromArgs;
 
 mod db;
 mod scanner;
+mod search;
 
 fn exit() -> ! {
     std::process::exit(1);
@@ -36,6 +37,10 @@ pub struct Args {
     /// folder(-s) to index
     #[argp(positional)]
     nodes_to_index: Vec<PathBuf>,
+
+    /// find
+    #[argp(option, short = 'f')]
+    find: Option<String>
 }
 
 pub fn run_with_args(args: Args) {
@@ -66,6 +71,13 @@ pub fn run_with_args(args: Args) {
                     eprintln!("Failed to index fs: {e}");
                     exit();
                 })
+            }
+
+            if let Some(query) = args.find {
+                match search::search(query, &conn) {
+                    Ok(v) => println!("{v:#?}"),
+                    Err(e) => println!("Failed to read db: {e}")
+                }
             }
         }
     }
